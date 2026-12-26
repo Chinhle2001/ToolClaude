@@ -5,12 +5,13 @@
   "type": "module",
   "description": "Thu hoach, trong va bat Linh Trung o Duoc Vien (Tu Tien Hoi)",
   "scripts": {
-    "check": "node src/index.js --dry-run",
-    "start": "node src/index.js",
-    "loop": "node src/index.js --loop",
+    "start": "node src/terminal.js",
+    "terminal": "node src/terminal.js",
+    "terminal:mock": "node src/terminal.js --mock",
     "panel": "node src/panel.js",
     "panel:mock": "node src/panel.js --mock",
-    "test": "node test/run-mock.js"
+    "test:terminal": "node --test test/terminal-garden.test.js",
+    "test": "node --test test/terminal-garden.test.js && node test/run-mock.js"
   },
   "engines": { "node": ">=20" },
   "dependencies": {

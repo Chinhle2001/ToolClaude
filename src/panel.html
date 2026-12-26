@@ -31,14 +31,6 @@
   <button id="clearSel" class="gray">Bỏ chọn</button>
   <span id="busy"></span>
 </div>
-<div class="bar" id="autobar">
-  <button id="autoBtn" class="blue">Bật tự động</button>
-  <label>mỗi <input id="autoMin" type="number" min="5" value="10" style="width:56px"> phút</label>
-  <label><input type="checkbox" id="aH" checked> Thu hoạch</label>
-  <label><input type="checkbox" id="aP" checked> Bắt trùng</label>
-  <label><input type="checkbox" id="aL" checked> Gieo lại</label>
-  <span id="autoInfo"></span>
-</div>
 <div class="lists" id="lists"></div>
 <table id="grid"></table>
 <div id="meta"></div>
@@ -99,26 +91,7 @@
     if (action === 'plant' && !cropOf(f)) return alert('Hãy chọn cây ở cột "Cây gieo" của tầng này.');
     post('/api/run', { tasks: [{ floor: f, pot: i, action, crop: cropOf(f) }] });
   };
-  const autoBody = (on) => ({ on, intervalMin: Number(autoMin.value), harvest: aH.checked, pest: aP.checked, plant: aL.checked,
-    crops: Object.fromEntries(floorsSorted().map((f) => [f, cropOf(f)])) });
-  const sendAuto = (on) => fetch('/api/auto', { method: 'POST', body: JSON.stringify(autoBody(on)) });
-  autoBtn.onclick = () => {
-    if (!S.auto.on && aL.checked && floorsSorted().some((f) => !cropOf(f)) &&
-        !confirm('Có tầng chưa chọn cây gieo: tầng đó sẽ chỉ thu, không gieo. Vẫn bật?')) return;
-    sendAuto(!S.auto.on);
-  };
-  [autoMin, aH, aP, aL].forEach((e) => (e.onchange = () => sendAuto(S.auto.on)));
-  let autoInit = false;
-  function renderAuto() {
-    const a = S.auto;
-    if (!autoInit) { autoMin.value = a.intervalMin; aH.checked = a.harvest; aP.checked = a.pest; aL.checked = a.plant; autoInit = true; }
-    autoBtn.textContent = a.on ? 'Dừng tự động' : 'Bật tự động';
-    autoBtn.className = a.on ? 'red' : 'blue';
-    const left = a.nextAt ? Math.max(0, Math.round((a.nextAt - Date.now()) / 1000)) : null;
-    autoInfo.textContent = !a.on ? 'Đang tắt' : S.busy ? `Đang chạy lượt ${a.rounds}` :
-      left != null ? `Lượt sau sau ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} (đã chạy ${a.rounds} lượt)` : 'Đang chờ';
-  }
-  window.setCrop = (f, v) => { cropPick[f] = v; if (S.auto.on) sendAuto(true); };
+  window.setCrop = (f, v) => { cropPick[f] = v; };
   function render() {
     if (document.activeElement?.tagName === 'SELECT') return; // không làm mất ô đang chọn
     const fl = floorsSorted();
@@ -142,7 +115,7 @@
   }
   const $busy = () => document.getElementById('busy');
   async function tick() {
-    try { S = await (await fetch('/api/state')).json(); render(); renderAuto(); } catch {}
+    try { S = await (await fetch('/api/state')).json(); render(); } catch {}
     setTimeout(tick, 1500);
   }
   tick();

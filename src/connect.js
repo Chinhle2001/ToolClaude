@@ -2,7 +2,6 @@
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { chromium } from 'playwright-core';
-import { VIEWPORT } from './garden.js';
 
 const PROFILE_DIRS = [
   `${homedir()}/Library/Application Support/Google/Chrome`,
@@ -30,7 +29,7 @@ async function endpoints(config) {
   return list;
 }
 
-export async function connectChrome(config, log = console.log) {
+export async function connectChrome(config, log = console.log, { requireGarden = false } = {}) {
   let browser = null;
   for (const url of await endpoints(config)) {
     try { browser = await chromium.connectOverCDP(url, { timeout: 15000 }); break; } catch {}
@@ -38,17 +37,14 @@ export async function connectChrome(config, log = console.log) {
   if (!browser) throw new Error(HELP);
 
   const pages = browser.contexts().flatMap((c) => c.pages());
-  const page = pages.find((p) => p.url().includes('tutienhoi.com'));
-  if (!page) throw new Error('Đã nối vào Chrome nhưng không thấy tab nào của tutienhoi.com. Hãy mở trang Dược Viên rồi chạy lại.');
+  const page = pages.find((p) => p.url().includes(requireGarden ? 'tutienhoi.com/duoc-vien' : 'tutienhoi.com'));
+  if (!page) {
+    await browser.close();
+    throw new Error('Đã nối vào Chrome nhưng không thấy tab Dược Viên phù hợp. Hãy mở trang Dược Viên rồi chạy lại.');
+  }
   log(`Dùng tab đang mở: ${page.url()}`);
 
-  // Tọa độ chậu đo ở khung 867x657, nên tạm ép tab này về cỡ đó; trả lại khi xong.
-  await page.setViewportSize(VIEWPORT);
   const close = async () => {
-    try {
-      const s = await page.context().newCDPSession(page);
-      await s.send('Emulation.clearDeviceMetricsOverride');
-    } catch {}
     await browser.close().catch(() => {}); // chỉ ngắt kết nối, không đóng Chrome của bạn
   };
   return { browser, page, close };

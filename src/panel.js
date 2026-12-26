@@ -11,13 +11,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const mock = process.argv.includes('--mock');
 const config = JSON.parse(await readFile(`${root}/config.json`, 'utf8'));
 const PORT = Number(config.panelPort) || 3456;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-const state = { floors: {}, seeds: [], busy: null, logs: [], updated: null, crops: config.crops, mock,
-  auto: { on: false, intervalMin: Math.max(5, Number(config.intervalMinutes) || 10), harvest: true, pest: true, plant: true,
-    crops: { ...config.crops }, nextAt: null, rounds: 0 } };
-let autoToken = 0;
-let inAuto = false;
+const state = { floors: {}, seeds: [], busy: null, logs: [], updated: null, crops: config.crops, mock };
 const log = (msg) => {
   state.logs.unshift(`[${new Date().toLocaleTimeString('vi-VN')}] ${msg}`);
   state.logs.length = Math.min(state.logs.length, 80);
@@ -121,63 +115,12 @@ async function runTasks(tasks) {
   for (const [floor, list] of byFloor) {
     await garden.goTo(floor);
     for (const t of list) {
-      if (inAuto && !state.auto.on) { log('Đã dừng tự động giữa chừng.'); break; }
       try { await doTask(t, budget); } catch (e) { log(`${floor} chậu ${t.pot + 1}: lỗi ${e.message}`); }
     }
     await scanFloor(floor); // đọc lại cả tầng vì một lần kéo có thể đụng chậu bên cạnh
   }
   log(`Xong ${tasks.length} thao tác, đã chi ${budget.spent} Dược Tiền.`);
 }
-
-
-// ---- Chế độ tự động: lặp mãi cho tới khi bấm Dừng ----
-const freeCrop = (floor) => state.auto.crops[floor] || '';
-const pending = (kinds) => Object.entries(state.floors).flatMap(([floor, f]) =>
-  f.pots.flatMap((p, pot) => (kinds[p.state] ? [{ floor, pot, action: kinds[p.state], crop: freeCrop(floor) }] : [])));
-
-async function autoRound() {
-  const a = state.auto;
-  if (!mock) { await page.reload({ waitUntil: 'domcontentloaded' }); await sleep(5000); }
-  await scanAll();
-  const first = pending({ ...(a.harvest && { ripe: 'harvest' }), ...(a.pest && { pest: 'pest' }) });
-  if (first.length) await runTasks(first);
-  // Sau khi thu, chậu mới trống, nên đọc lại rồi mới gieo.
-  const sow = a.plant ? pending({ empty: 'plant' }).filter((t) => t.crop) : [];
-  if (sow.length && state.auto.on) await runTasks(sow);
-  if (!first.length && !sow.length) log('Lượt này không có việc.');
-}
-
-async function autoLoop(token) {
-  let fails = 0;
-  while (state.auto.on && token === autoToken) {
-    try {
-      inAuto = true;
-      await enqueue(`Tự động: lượt ${++state.auto.rounds}`, autoRound);
-      fails = 0;
-    } catch (e) {
-      log(`Lỗi lượt tự động: ${e.message}`);
-      if (++fails >= 5) { state.auto.on = false; log('Dừng tự động vì lỗi liên tục. Hãy kiểm tra Chrome/game rồi bật lại.'); break; }
-    } finally { inAuto = false; }
-    state.auto.nextAt = Date.now() + state.auto.intervalMin * 60_000;
-    while (state.auto.on && token === autoToken && Date.now() < state.auto.nextAt) await sleep(1000);
-  }
-  if (token === autoToken) state.auto.nextAt = null;
-}
-
-function setAuto(body) {
-  const a = state.auto;
-  a.intervalMin = Math.max(5, Number(body.intervalMin) || a.intervalMin);
-  for (const k of ['harvest', 'pest', 'plant']) if (typeof body[k] === 'boolean') a[k] = body[k];
-  if (body.crops && typeof body.crops === 'object')
-    for (const [f, c] of Object.entries(body.crops)) if (/^T\d+$/.test(f) && typeof c === 'string') a.crops[f] = c;
-  if (typeof body.on === 'boolean' && body.on !== a.on) {
-    a.on = body.on;
-    autoToken++;
-    if (a.on) { log(`BẬT tự động, mỗi ${a.intervalMin} phút.`); autoLoop(autoToken); }
-    else { a.nextAt = null; log('TẮT tự động (dừng sau thao tác hiện tại).'); }
-  }
-}
-
 const json = (res, code, body) => {
   res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(body));
@@ -199,10 +142,6 @@ const server = http.createServer(async (req, res) => {
       if (state.busy) return json(res, 409, { error: `Đang bận: ${state.busy}` });
       enqueue('Quét vườn', scanAll).catch((e) => log(`Lỗi quét: ${e.message}`));
       return json(res, 202, { ok: true });
-    }
-    if (req.method === 'POST' && req.url === '/api/auto') {
-      setAuto(await readBody(req));
-      return json(res, 200, state.auto);
     }
     if (req.method === 'POST' && req.url === '/api/run') {
       if (state.busy) return json(res, 409, { error: `Đang bận: ${state.busy}` });
