@@ -43,3 +43,4 @@ Bảng điều khiển trên web: `npm run panel`, rồi mở http://127.0.0.1:3
 - Không chạm vào cửa sổ Chrome của tool khi nó đang chạy.
 - Chỉ dùng trong phạm vi admin game đã cho phép.
 
+# ToolClaude
