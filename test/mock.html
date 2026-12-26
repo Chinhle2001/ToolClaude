@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Vườn giả lập để thử tool</title>
+<style>
+  body { margin: 0; width: 867px; height: 657px; position: relative; overflow: hidden; background: #cde; font: 12px sans-serif; }
+  button { position: absolute; padding: 0; overflow: hidden; }
+  .pot { position: absolute; width: 70px; height: 70px; background: #96c; pointer-events: none; }
+  #toast { position: absolute; top: 70px; left: 240px; }
+</style>
+<div id="pots"></div><div id="menu"></div><div id="nav"></div><div id="toast" role="status"></div>
+<script>
+  const X = [229, 330, 431, 532];
+  const y = () => (floor === 1 ? 466 : 380);
+  const seeds = [['Ngưng Lộ Thảo', '6'], ['Thanh Trúc Măng', '192'], ['Lôi Minh Đằng', '411'], ['Tử Kim Hồ Lô Quả', '1.052']];
+  // r: chín, p: có trùng, e: trống, g: đang lớn
+  window.state = { 1: ['r', 'r', 'r', 'r'], 2: ['p', 'g', 'p', 'g'], 3: ['e', 'e', 'e', 'e'] };
+  window.forbidden = 0;
+  window.gold = 0;
+  let floor = 1, pageNo = 0, held = null;
+  const $ = (id) => document.getElementById(id);
+  const btn = (label, x, yy, w, h, on) => {
+    const b = document.createElement('button');
+    b.setAttribute('aria-label', label);
+    Object.assign(b.style, { left: x - w / 2 + 'px', top: yy - h / 2 + 'px', width: w + 'px', height: h + 'px' });
+    if (on) b.onclick = on;
+    $('menu').append(b);
+    return b;
+  };
+  const tool = (label, kind, x, yy, arg) => {
+    btn(label, x, yy, 60, 60).onpointerdown = (e) => { held = { kind, arg }; e.stopPropagation(); };
+  };
+  const draw = () => {
+    $('pots').innerHTML = X.map((x, i) => `<div class="pot" style="left:${x - 35}px;top:${y() - 35}px">T${floor}.${i + 1} ${state[floor][i]}</div>`).join('');
+  };
+  const open = (i) => {
+    $('menu').innerHTML = '';
+    const s = state[floor][i];
+    btn('Chi tiết đỉnh', X[i], y() + 68, 36, 36);
+    if (s === 'r') tool('Thu hoạch Thanh Trúc Măng', 'r', X[i] + 60, y() - 86);
+    if (s === 'p') tool('Bắt Linh Trùng', 'p', X[i] + 60, y() - 86);
+    if (s === 'g') {
+      btn('Chín ngay', X[i], y() - 150, 90, 26, () => forbidden++);
+      btn('Nhổ bỏ linh thảo', X[i] + 60, y() + 68, 36, 36, () => forbidden++);
+    }
+    if (s === 'e') {
+      seeds.slice(pageNo * 3, pageNo * 3 + 3).forEach(([n, p], k) => tool(`Gieo ${n} (${p} Dược Tiền · 1p)`, 'e', X[i] + k * 72, y() - 134, [n, p]));
+      btn('Trang sau', X[i] + 240, y() - 134, 24, 52, () => { pageNo = 1; open(i); }).disabled = pageNo === 1;
+    }
+  };
+  const apply = (cx, cy) => {
+    const i = X.findIndex((x) => Math.abs(cx - x) < 35 && Math.abs(cy - y()) < 35);
+    if (i < 0 || state[floor][i] !== held.kind) return;
+    held.n = (held.n || 0) + 1;
+    state[floor][i] = { r: 'e', p: 'g', e: 'g' }[held.kind];
+    if (held.kind === 'e') {
+      gold += Number(held.arg[1].replace('.', ''));
+      $('toast').textContent = `Đã gieo ${held.n} đỉnh ${held.arg[0]} (-${held.n * Number(held.arg[1].replace('.', ''))} Dược Tiền)`;
+    } else $('toast').textContent = held.kind === 'r' ? 'Thu 1 đỉnh (+395 KN)' : 'Bắt 1 Linh Trùng (+48 KN)';
+    draw();
+  };
+  addEventListener('pointermove', (e) => held && apply(e.clientX, e.clientY));
+  addEventListener('pointerup', () => { if (held) { held = null; $('menu').innerHTML = ''; } });
+  addEventListener('click', (e) => {
+    if (e.target.closest('button')) return;
+    pageNo = 0;
+    const i = X.findIndex((x) => Math.abs(e.clientX - x) < 35 && Math.abs(e.clientY - y()) < 35);
+    $('menu').innerHTML = '';
+    if (i >= 0) open(i);
+  });
+  [1, 2, 3].forEach((n) => {
+    const b = document.createElement('button');
+    b.textContent = 'T' + n;
+    Object.assign(b.style, { left: '20px', top: 300 - n * 30 + 'px', width: '40px', height: '20px' });
+    b.onclick = () => { floor = n; $('menu').innerHTML = ''; draw(); };
+    $('nav').append(b);
+  });
+  draw();
+</script>
